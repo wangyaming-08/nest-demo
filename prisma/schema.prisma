@@ -1,50 +1,19 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
-// ─────────────────────────────────────────────────────────
-// generator 配置
-// Prisma 7 核心变化：
-//   provider 从 "prisma-client-js" 改为 "prisma-client"
-//   output 必须指定，生成到项目 src 目录下
-//   moduleFormat = "cjs" 是 NestJS 必须加的配置
-//     原因：Prisma 7 默认生成 ESM 格式，而 NestJS 使用 CommonJS
-//     不加这行会导致启动报错：Cannot use import statement in a module
-// ─────────────────────────────────────────────────────────
-
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "cjs"
 }
 
-// ─────────────────────────────────────────────────────────
-// datasource 配置
-// Prisma 7 变化：url 移到 prisma.config.ts 里配置
-// 这里只保留 provider，不再写 url = env("DATABASE_URL")
-// ─────────────────────────────────────────────────────────
-
 datasource db {
   provider = "postgresql"
 }
 
-// ─────────────────────────────────────────────────────────
-// User 模型 → 对应数据库 users 表
-// ─────────────────────────────────────────────────────────
-
-// @id：标记它是该表的唯一标识符 
-// @default(autoincrement())：表示每次插入新记录时，数据库会自动生成一个递增的数字作为 ID
-// @unique：添加了唯一性约束，确保不会有多个用户使用相同的邮箱注册。
-// @default("user")：默认将其设置为 "user"
-// @updatedAt：更新时间字段。每当这条记录被修改时，Prisma 会自动更新这个时间为当前时间。
-// posts  Post[]：定义了“一对多”的关联关系。表示一个用户可以拥有多篇帖子（Post）。这个字段不会在 User 表中生成实际的物理列，仅用于 Prisma Client 在进行嵌套查询（如查询某个用户及其所有文章）时使用。
-// @@map("users")：它将 Prisma 中的模型名 User（单数、大驼峰）映射为底层数据库中真实的表名 users（复数、小写）。这样既保证了应用层代码符合编程规范，又让数据库内部的表名更加标准易读。
 model User {
   id        Int      @id @default(autoincrement())
   email     String   @unique
   name      String
   password  String
+  address   String?  // 新增可选的用户地址字段
   role      String   @default("user")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -53,22 +22,10 @@ model User {
   @@map("users")
 }
 
-// ─────────────────────────────────────────────────────────
-// Post 模型 → 对应数据库 posts 表
-// ─────────────────────────────────────────────────────────
-
-// @db.Text： 属性映射指令。因为普通的 String 在 PostgreSQL 中默认对应 VARCHAR(255)，长度受限；而 @db.Text 会告诉 Prisma 将其映射为数据库底层的 TEXT 类型，从而支持存储长篇大论的文章内容。
-// author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade):
-// @relation(...): 定义了与 User 模型的关联关系。
-// fields: [authorId] 指定当前模型使用 authorId 作为外键。
-// references: [id] 指定该外键指向 User 模型的主键 id。
-// onDelete: Cascade : 级联删除如果某个用户被删除了，那么属于该用户的所有文章也会被数据库自动连带删除
-// 如果您希望保留文章但将作者置空，可以将其改为 onDelete: SetNull，前提是 authorId 需要加上 ? 变为可选字段)
-
 model Post {
   id        Int      @id @default(autoincrement())
   title     String
-  content   String   @db.Text
+  content   String
   published Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -76,4 +33,30 @@ model Post {
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@map("posts")
+}
+
+model demo_vectors {
+  id         Int                    @id @default(autoincrement())
+  content    String
+  category   String?
+  embedding  Unsupported("vector")?
+  created_at DateTime?              @default(now()) @db.Timestamp(6)
+}
+
+model langchain_pg_collection {
+  uuid                   String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                   String?                  @db.VarChar
+  cmetadata              Json?
+  langchain_pg_embedding langchain_pg_embedding[]
+
+  @@index([name], map: "idx_langchain_pg_collection_name")
+}
+
+model langchain_pg_embedding {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document                String?
+  cmetadata               Json?
+  embedding               Unsupported("vector")?
+  collection_id           String?                  @db.Uuid
+  langchain_pg_collection langchain_pg_collection? @relation(fields: [collection_id], references: [uuid], onDelete: Cascade, onUpdate: NoAction)
 }
